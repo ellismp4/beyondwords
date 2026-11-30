@@ -66,11 +66,20 @@ function loadState() {
   if (saved && typeof saved === "object") {
     state = { ...saved };
     state.methods = normalizeMethods(state.methods);
+    // Older profiles used "None / Some / Throughout". The question is now Yes or No.
+    if (state.caregiver === "None") state.caregiver = "No";
+    else if (state.caregiver === "Some" || state.caregiver === "Throughout") state.caregiver = "Yes";
+    if (!state.caregiverName && state.caregiver === "Yes") state.caregiverName = state.extraNotes || "";
   } else {
     state = {
+      name: "",
+      email: "",
       methods: [],
       supports: [],
       caregiver: "",
+      caregiverName: "",
+      caregiverEmail: "",
+      summaryEmails: { me: "", caregiver: "" },
       topics: [],
       extraNotes: "",
       wantsSummary: "",
@@ -168,6 +177,13 @@ if (resetButton) {
     check("caregiverInvolvement", state.caregiver);
     check("wantsSummary", state.wantsSummary);
 
+    setValue("profileName", state.name);
+    setValue("profileEmail", state.email);
+    setValue("caregiverName", state.caregiverName);
+    setValue("caregiverEmail", state.caregiverEmail);
+    setValue("summaryEmailMe", state.summaryEmails?.me);
+    setValue("summaryEmailCaregiver", state.summaryEmails?.caregiver);
+
     [
       "methods", "supports", "topics", "summaryRecipients"
     ].forEach(name => {
@@ -175,20 +191,126 @@ if (resetButton) {
         .forEach(value => check(name, value));
     });
 
-    setValue("supportPerson", state.extraNotes);
     setValue("visitNotes", state.visitNotes);
     setValue("nextSteps", state.nextSteps);
+
+    clearErrors();
+    syncConditional();
   }
+
+  /* ---------- Survey: showing follow-up boxes and checking answers ---------- */
+
+  // The caregiver and summary email boxes only appear after the person says Yes.
+  function syncConditional() {
+    if (!form) return;
+    const hasCaregiver = valueFor("caregiverInvolvement") === "Yes";
+    const wantsSummary = valueFor("wantsSummary") === "Yes";
+
+    const details = $("#caregiverDetails");
+    const emails = $("#summaryEmails");
+    const caregiverField = $("#summaryCaregiverField");
+    if (details) details.hidden = !hasCaregiver;
+    if (emails) emails.hidden = !wantsSummary;
+    if (caregiverField) caregiverField.hidden = !hasCaregiver;
+
+    // Save typing: start the summary emails from the ones already given.
+    if (wantsSummary) {
+      const mine = $("#summaryEmailMe");
+      const theirs = $("#summaryEmailCaregiver");
+      if (mine && !mine.value.trim()) mine.value = $("#profileEmail")?.value.trim() || "";
+      if (theirs && hasCaregiver && !theirs.value.trim()) theirs.value = $("#caregiverEmail")?.value.trim() || "";
+    }
+  }
+
+  function clearErrors() {
+    $$(".field-error", form || document).forEach(box => { box.hidden = true; box.textContent = ""; });
+    $$("[aria-invalid]", form || document).forEach(input => input.removeAttribute("aria-invalid"));
+  }
+
+  // Returns true when the page is filled in correctly. Otherwise shows one clear message.
+  function validatePage(index) {
+    if (!form) return true;
+    const box = $(`[data-error-for="${index + 1}"]`, form);
+    const value = id => $(`#${id}`)?.value.trim() || "";
+
+    const fail = (text, inputId) => {
+      if (box) { box.textContent = text; box.hidden = false; }
+      const input = inputId ? $(`#${inputId}`) : null;
+      input?.setAttribute("aria-invalid", "true");
+      (input || box)?.focus?.();
+      return false;
+    };
+
+    if (box) { box.hidden = true; box.textContent = ""; }
+    $$("[aria-invalid]", pages[index] || form).forEach(input => input.removeAttribute("aria-invalid"));
+
+    if (index === 0) {
+      if (!value("profileName")) return fail("Please type your name.", "profileName");
+      if (!BW.isValidEmail(value("profileEmail"))) return fail("Please type your email, like name@example.com.", "profileEmail");
+    }
+
+    if (index === 2) {
+      const answer = valueFor("caregiverInvolvement");
+      if (!answer) return fail("Please choose Yes or No.");
+      if (answer === "Yes") {
+        if (!value("caregiverName")) return fail("Please type your caregiver's name.", "caregiverName");
+        if (!BW.isValidEmail(value("caregiverEmail"))) return fail("Please type your caregiver's email, like name@example.com.", "caregiverEmail");
+      }
+    }
+
+    if (index === 3) {
+      const answer = valueFor("wantsSummary");
+      if (!answer) return fail("Please choose Yes or No.");
+      if (answer === "Yes") {
+        const mine = value("summaryEmailMe");
+        const theirs = valueFor("caregiverInvolvement") === "Yes" ? value("summaryEmailCaregiver") : "";
+        if (!mine && !theirs) return fail("Please type at least one email for your summary.", "summaryEmailMe");
+        if (mine && !BW.isValidEmail(mine)) return fail("That email does not look right. Please check it.", "summaryEmailMe");
+        if (theirs && !BW.isValidEmail(theirs)) return fail("Your caregiver's email does not look right. Please check it.", "summaryEmailCaregiver");
+      }
+    }
+    return true;
+  }
+
+  form?.addEventListener("change", syncConditional);
+  form?.addEventListener("input", event => {
+    event.target.removeAttribute?.("aria-invalid");
+    const box = event.target.closest?.(".quiz-page")?.querySelector(".field-error");
+    if (box) { box.hidden = true; box.textContent = ""; }
+  });
 
   form?.addEventListener("submit", event => {
     event.preventDefault();
 
+    // Check every page. If one needs attention, go back to it.
+    for (let i = 0; i < pages.length; i += 1) {
+      if (!validatePage(i)) {
+        if (!editingProfile) showQuizPage(i);
+        return;
+      }
+    }
+
+    const text = id => $(`#${id}`)?.value.trim() || "";
+    const hasCaregiver = valueFor("caregiverInvolvement") === "Yes";
+    const wantsSummary = valueFor("wantsSummary") === "Yes";
+
+    state.name = text("profileName");
+    state.email = text("profileEmail");
     state.methods = valuesFor("methods");
     state.supports = valuesFor("supports");
     state.caregiver = valueFor("caregiverInvolvement");
-    state.extraNotes = $("#supportPerson")?.value.trim() || "";
+    state.caregiverName = hasCaregiver ? text("caregiverName") : "";
+    state.caregiverEmail = hasCaregiver ? text("caregiverEmail") : "";
+    // The provider's view still reads this as "who is joining".
+    state.extraNotes = state.caregiverName;
     state.wantsSummary = valueFor("wantsSummary");
-    state.summaryRecipients = valuesFor("summaryRecipients");
+    state.summaryEmails = {
+      me: wantsSummary ? text("summaryEmailMe") : "",
+      caregiver: wantsSummary && hasCaregiver ? text("summaryEmailCaregiver") : ""
+    };
+    state.summaryRecipients = state.summaryEmails.me && state.summaryEmails.caregiver ? ["Both"]
+      : state.summaryEmails.caregiver ? ["Caregiver"]
+      : state.summaryEmails.me ? ["Me"] : [];
     state.profileCompleted = true;
     state.completedAt = new Date().toISOString();
 
@@ -274,6 +396,7 @@ if (resetButton) {
       progressText.textContent = `Step ${currentPage + 1} of ${pages.length}`;
     }
 
+    syncConditional();
     const heading = $("h3", pages[currentPage]);
     heading?.focus?.({ preventScroll: true });
   }
@@ -281,7 +404,17 @@ if (resetButton) {
   showQuizPage(0);
 
   backButton?.addEventListener("click", () => showQuizPage(currentPage - 1));
-  nextButton?.addEventListener("click", () => showQuizPage(currentPage + 1));
+  nextButton?.addEventListener("click", () => {
+    if (validatePage(currentPage)) showQuizPage(currentPage + 1);
+  });
+
+  // Enter in a text box means "next", not "save everything".
+  form?.addEventListener("keydown", event => {
+    if (event.key !== "Enter" || editingProfile || event.target.tagName !== "INPUT" || event.target.type === "radio" || event.target.type === "checkbox") return;
+    event.preventDefault();
+    if (currentPage === pages.length - 1) form.requestSubmit(finishButton);
+    else nextButton?.click();
+  });
 
   $("#setupProfileButton")?.addEventListener("click", () => {
     editingProfile = false;
@@ -441,6 +574,12 @@ if (resetButton) {
 
     details.append(detailLine("fa-user", `${item.provider}`));
 
+    if (!isPast && item.todayTopics) {
+      const preview = el("p", "topics-preview");
+      preview.append(el("strong", "", "TOPICS & NOTES ADDED"), document.createTextNode(item.todayTopics));
+      details.append(preview);
+    }
+
     if (item.demo) details.append(el("span", "demo-label", "Demo appointment"));
     card.append(details);
 
@@ -453,15 +592,19 @@ if (resetButton) {
 
       actions.append(joinButton);
 
+      const more = el("div", "appointment-more");
+      more.append(
+        actionButton("Topics & notes", "button-small", () => openTopics(rawItem)),
+        actionButton("Invite caregiver", "button-small", () => openInvite(rawItem))
+      );
       if (!compact) {
-        const more = el("div", "appointment-more");
         more.append(
           actionButton("Reschedule", "button-small", () => openReschedule(rawItem)),
           actionButton("Add to calendar", "button-small", () => downloadCalendarFile(item)),
           actionButton("Cancel visit", "button-small button-quiet", () => cancelVisit(rawItem))
         );
-        actions.append(more);
       }
+      actions.append(more);
     }
 
     card.append(actions);
@@ -477,6 +620,8 @@ const returning = Boolean(state.profileCompleted);
 
     const howItWorks = $("#howItWorks");
     if (howItWorks) howItWorks.hidden = returning;
+    const health = $("#health");
+    if (health) halth.hidden = returning;
 
     if (firstVisit) firstVisit.hidden = returning;
 
@@ -546,7 +691,6 @@ const returning = Boolean(state.profileCompleted);
       if (moodInput) moodInput.checked = true;
     }
 
-    setValue("todayTopics", appointment?.todayTopics || "");
   }
 
   const checkinValueFor = name =>
@@ -556,7 +700,6 @@ const returning = Boolean(state.profileCompleted);
     event.preventDefault();
 
     const mood = checkinValueFor("todayMood");
-    const topics = $("#todayTopics")?.value.trim() || "";
 
     if (!mood) {
       $("#checkinForm [name='todayMood']")?.focus();
@@ -580,7 +723,6 @@ const returning = Boolean(state.profileCompleted);
     }
 
     appointment.todayMood = mood;
-    appointment.todayTopics = topics;
     appointment.checkinAt = new Date().toISOString();
     appointment.phase = "checked-in";
 
@@ -653,6 +795,107 @@ const returning = Boolean(state.profileCompleted);
     renderHomeDashboard();
     flashHomeStatus("Your visit was cancelled.");
   }
+
+  /* ---------- Topics & notes, and the caregiver invitation ---------- */
+
+  const nextUpcoming = () => appointments
+    .filter(item => item.status === "upcoming")
+    .sort((a, b) => new Date(a.date) - new Date(b.date))[0];
+
+  const topicsDialog = $("#topicsDialog");
+  let topicsTarget = null;
+
+  function openTopics(item) {
+    if (!topicsDialog?.showModal) return;
+    topicsTarget = item;
+    $("#topicsText").value = item.todayTopics || "";
+    topicsDialog.showModal();
+    $("#topicsText").focus();
+  }
+
+  $("#topicsCancel")?.addEventListener("click", () => topicsDialog.close());
+
+  $("#topicsForm")?.addEventListener("submit", event => {
+    event.preventDefault();
+    if (!topicsTarget) return;
+    topicsTarget.todayTopics = $("#topicsText").value.trim();
+    saveAppointments();
+    topicsDialog.close();
+    renderHomeDashboard();
+    flashHomeStatus("Saved. Your provider will see these topics before the visit.");
+    if (live.isConnected()) sendHello();
+  });
+
+  const inviteDialog = $("#inviteDialog");
+  let inviteTarget = null;
+
+  function openInvite(item) {
+    if (!inviteDialog?.showModal) return;
+    inviteTarget = item;
+    $("#inviteName").value = state.caregiverName || "";
+    $("#inviteEmail").value = state.caregiverEmail || "";
+    setText("inviteStatus", "", "");
+    const error = $("#inviteError");
+    if (error) { error.hidden = true; error.textContent = ""; }
+    inviteDialog.showModal();
+  }
+
+  // Builds the invitation from what is typed. Needs a valid email only when sending.
+  function currentInvite(needEmail) {
+    const name = $("#inviteName").value.trim();
+    const email = $("#inviteEmail").value.trim();
+    const error = $("#inviteError");
+
+    const stop = text => {
+      if (error) { error.textContent = text; error.hidden = false; }
+      return null;
+    };
+    if (error) { error.hidden = true; error.textContent = ""; }
+
+    if (needEmail && !name) return stop("Please type your caregiver's name.");
+    if (needEmail && !BW.isValidEmail(email)) return stop("Please type your caregiver's email, like name@example.com.");
+
+    // Remember them for next time (and for the profile).
+    if (name || email) {
+      state.caregiver = "Yes";
+      state.caregiverName = name;
+      state.caregiverEmail = email;
+      state.extraNotes = name;
+      persistState();
+    }
+
+    return BW.buildCaregiverInvite({
+      visit: inviteTarget,
+      patientName: state.name || BW.demo.patient.name,
+      caregiverName: name,
+      caregiverEmail: email
+    });
+  }
+
+  $("#inviteClose")?.addEventListener("click", () => inviteDialog.close());
+
+  $("#inviteForm")?.addEventListener("submit", event => {
+    event.preventDefault();
+    const invite = currentInvite(true);
+    if (!invite) return;
+
+    // This demonstration has no email server, so it hands the message to the email app.
+    const link = document.createElement("a");
+    link.href = invite.mailto;
+    link.click();
+    setText("inviteStatus", "Your email app should open with the invitation ready to send. Nothing is sent until you press Send there.", "");
+  });
+
+  $("#inviteCopy")?.addEventListener("click", async () => {
+    const invite = currentInvite(false);
+    if (!invite) return;
+    try {
+      await navigator.clipboard.writeText(invite.link);
+      setText("inviteStatus", "Link copied. Send it to your caregiver.", "");
+    } catch (error) {
+      window.prompt("Copy this link and send it to your caregiver:", invite.link);
+    }
+  });
 
   // Keep "Join" buttons and "Starts in" text fresh.
   setInterval(() => {
@@ -1012,7 +1255,8 @@ const returning = Boolean(state.profileCompleted);
     callClock.stop();
     media.stop();
     if (selfVideo) selfVideo.srcObject = null;
-    hideRemoteStream();
+    remoteViews.hideAll();
+    caregiverHere = false;
 
     if (!byProvider) live.send({ type: "left" });
     live.stop();
@@ -1104,10 +1348,12 @@ const returning = Boolean(state.profileCompleted);
     window.print();
   });
   $("#summarySend")?.addEventListener("click", () => {
-    const who = state.extraNotes ? ` (${state.extraNotes})` : "";
+    const to = [state.summaryEmails?.me, state.summaryEmails?.caregiver].filter(Boolean);
     setText(
       "summarySendStatus",
-      `Demonstration: a copy would be sent to your caregiver${who}. Nothing was actually sent.`,
+      to.length
+        ? `Demonstration: a copy would be emailed to ${to.join(" and ")}. Nothing was actually sent.`
+        : "No email is saved for your summary. Press Edit my profile on the home page to add one.",
       ""
     );
   });
@@ -1203,8 +1449,6 @@ const returning = Boolean(state.profileCompleted);
   let summaryCollab = null;
   let myMuted = false;
   let myCameraOff = false;
-  let remoteHasVideo = false;
-  let remoteCameraOff = false;
 
   const providerShortName = () =>
     withVisitDefaults(currentAppointment() || {}).provider.replace(/^(Dr\.)\s+\S+\s+/, "$1 ");
@@ -1216,16 +1460,17 @@ const returning = Boolean(state.profileCompleted);
 
   function profileForProvider() {
     // The communication profile the provider sees. Not the drawing or personal notes.
-    const { drawing, visitNotes, nextSteps, ...shareable } = state;
+    // Email addresses stay on this device.
+    const { drawing, visitNotes, nextSteps, email, caregiverEmail, summaryEmails, ...shareable } = state;
     return shareable;
   }
 
   function sendHello() {
-    const appointment = currentAppointment();
+    const appointment = currentAppointment() || nextUpcoming();
     live.send({
       type: "hello",
       role: "patient",
-      name: BW.demo.patient.name,
+      name: state.name || BW.demo.patient.name,
       appointmentId: appointment?.id || null,
       profile: profileForProvider(),
       checkin: {
@@ -1267,37 +1512,21 @@ const returning = Boolean(state.profileCompleted);
         }
         paintLiveStatus();
       },
-      stream: showRemoteStream,
-      streamEnded: hideRemoteStream
+      stream: (stream, who) => remoteViews.show(who, stream),
+      streamEnded: who => remoteViews.hide(who)
     }, media);
     paintLiveStatus();
   }
 
-  function showRemoteStream(stream) {
-    if (!remoteVideo || !providerTile) return;
-    remoteHasVideo = stream.getVideoTracks().length > 0;
-    remoteVideo.srcObject = stream;
-    remoteVideo.hidden = false;
-    remoteVideo.play?.().catch(() => {});
-    providerTile.classList.add("has-remote");
-    $("#remoteTag").hidden = false;
-    setText("remoteTagName", providerShortName(), "Your provider");
-    applyRemoteAv();
-  }
+  const caregiverLabel = () => state.caregiverName || "Your caregiver";
 
-  function hideRemoteStream() {
-    if (!remoteVideo || !providerTile) return;
-    remoteVideo.srcObject = null;
-    remoteVideo.hidden = true;
-    providerTile.classList.remove("has-remote", "remote-cam-off");
-    $("#remoteTag").hidden = true;
-    const muted = $("#remoteMuted");
-    if (muted) muted.hidden = true;
-  }
-
-  function applyRemoteAv() {
-    providerTile?.classList.toggle("remote-cam-off", !remoteHasVideo || remoteCameraOff);
-  }
+  // Big tile: the provider. Small tile: the caregiver, when they join.
+  const remoteViews = BW.createRemoteViews({
+    mainRole: "provider",
+    extraRole: "caregiver",
+    nameFor: who => (who === "caregiver" ? caregiverLabel() : providerShortName())
+  });
+  let caregiverHere = false;
 
   function handleLiveMessage(message) {
     const appointment = currentAppointment();
@@ -1312,19 +1541,29 @@ const returning = Boolean(state.profileCompleted);
         else if (!appointmentScreen.hidden) updateProviderPresence();
         break;
 
-      case "message":
-        showMessage(callMessage, `${providerShortName()}: ${message.text}`);
+      case "message": {
+        const who = message.from === "caregiver"
+          ? (message.name || caregiverLabel())
+          : providerShortName();
+        showMessage(callMessage, `${who}: ${message.text}`);
         break;
+      }
 
       case "gesture":
         if (message.item) showGesture(callMessage, message.item);
         break;
 
-      case "av": {
-        remoteCameraOff = Boolean(message.cameraOff);
-        const badge = $("#remoteMuted");
-        if (badge) badge.hidden = !message.muted;
-        applyRemoteAv();
+      case "av":
+        remoteViews.setAv(message.from, message.muted, message.cameraOff);
+        break;
+
+      case "roster": {
+        const here = Array.isArray(message.roles) && message.roles.includes("caregiver");
+        if (here !== caregiverHere && !appointmentScreen.hidden) {
+          toast(here ? `${caregiverLabel()} joined the call.` : `${caregiverLabel()} left the call.`);
+        }
+        caregiverHere = here;
+        if (!here) remoteViews.hide("caregiver");
         break;
       }
 
@@ -1359,6 +1598,7 @@ const returning = Boolean(state.profileCompleted);
     summaryCollab = collab.mount($("#summaryPanel"), {
       role: "patient",
       otherName: providerShortName(),
+      nameFor: from => (from === "caregiver" ? caregiverLabel() : providerShortName()),
       getStored: () => appointment.afterVisitSummary,
       onChange: change => {
         live.send({ type: "summary", ...change });
