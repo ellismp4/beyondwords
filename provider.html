@@ -177,7 +177,7 @@
   </div>
 
   <div class="response-box">
-    <p><strong>What would they like to discuss?</strong></p>
+    <p><strong>Topics and notes added before the visit</strong></p>
     <p id="patientTodayTopics">
       The patient has not added discussion topics yet.
     </p>
@@ -393,6 +393,10 @@
               <span class="pill-dot" aria-hidden="true"></span>
               <span id="callPillText">Waiting for patient</span>
             </span>
+            <span class="call-pill" id="callCaregiverPill" data-state="live" hidden>
+              <i class="fa-solid fa-user-group" aria-hidden="true"></i>
+              <span id="callCaregiverText">Caregiver joined</span>
+            </span>
             <span class="call-pill" id="callVisitTime" data-state="visit">
               <i class="fa-regular fa-calendar" aria-hidden="true"></i>
               <span id="callVisitTimeText">Visit time</span>
@@ -430,6 +434,13 @@
           <h2 id="callPatientName">Waiting for your patient</h2>
           <p id="callPatientNote">The patient will appear here when they join.</p>
           <span class="video-demo-label">PROVIDER VIEW</span>
+        </div>
+
+        <div class="extra-tile" id="extraTile" hidden>
+          <video id="extraVideo" autoplay playsinline></video>
+          <div class="extra-avatar" aria-hidden="true"><i class="fa-solid fa-user"></i></div>
+          <span class="extra-name" id="extraName">Caregiver</span>
+          <span class="extra-muted" id="extraMuted" hidden><i class="fa-solid fa-microphone-slash" aria-hidden="true"></i> Muted</span>
         </div>
 
         <div class="self-view">
@@ -507,6 +518,8 @@
           </p>
         </div>
 
+        <div class="call-panel-content" data-panel="caregiver" id="caregiverPanel" hidden></div>
+
         <div class="call-panel-content" data-panel="support" hidden>
           <h3>Communication reminders</h3>
 
@@ -540,6 +553,12 @@
         <button type="button" class="call-tool" data-tool="notes" aria-pressed="false">
           <i class="fa-solid fa-note-sticky" aria-hidden="true"></i>
           <span>Visit notes</span>
+        </button>
+
+        <button type="button" class="call-tool" id="caregiverTool" data-tool="caregiver" aria-pressed="false" hidden>
+          <i class="fa-solid fa-user-group" aria-hidden="true"></i>
+          <span>Caregiver chat</span>
+          <span class="tool-badge" id="caregiverBadge" hidden>0</span>
         </button>
 
         <button type="button" class="call-tool" id="muteButton" aria-pressed="false">
@@ -589,4 +608,3 @@
   </footer>
 </body>
 </html>
-
