@@ -291,7 +291,7 @@ window.BW = (() => {
   /* ---------- Visit details, dates and calendar file ---------- */
 
   const VISIT_DEFAULTS = {
-    visitType: "Follow-up",
+    visitType: "Follow-up Appointent",
     provider: "Dr. Taylor Morgan",
     durationMin: 30
   };
@@ -365,7 +365,7 @@ window.BW = (() => {
     {
       id: "demo-past-1",
       title: "Intake Appointment",
-      visitType: "Intake",
+      visitType: "Intake Appointment",
       provider: "Dr. Taylor Morgan",
       date: dayOffset(-14, 11, 0),
       completedAt: dayOffset(-14, 11, 45),
@@ -928,8 +928,119 @@ window.BW = (() => {
     return toggleSpeech(button, () => parts.join(". "));
   }
 
+  /* ---------- Email check and caregiver invitation ---------- */
+
+  const isValidEmail = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value || "").trim());
+
+  // The invitation a caregiver receives: a link to caregiver.html that carries the
+  // visit details (the caregiver's device has no copy of the patient's data).
+  function buildCaregiverInvite({ visit, patientName, caregiverName, caregiverEmail }) {
+    const item = withVisitDefaults(visit || {});
+    const url = new URL("caregiver.html", window.location.href);
+    url.search = "";
+    url.hash = "";
+    url.searchParams.set("v", item.id || "");
+    url.searchParams.set("t", item.date || "");
+    url.searchParams.set("p", patientName || "");
+    url.searchParams.set("n", caregiverName || "");
+    url.searchParams.set("d", item.provider);
+
+    const link = url.toString();
+    const when = `${formatDay(item.date)} at ${formatClock(item.date)}`;
+    const subject = `Join ${patientName || "your family member"}'s video visit on ${formatDay(item.date)}`;
+    const body = [
+      `Hello${caregiverName ? " " + caregiverName : ""},`,
+      "",
+      `${patientName || "Your family member"} would like you to join their video visit with ${item.provider}.`,
+      "",
+      `When: ${when}`,
+      `Join here: ${link}`,
+      "",
+      "You can see and hear everyone, help write the visit summary, take your own notes, and send the provider a private message the patient will not see.",
+      "",
+      "Sent with BeyondWords (demonstration)."
+    ].join("\n");
+
+    const mailto = `mailto:${encodeURIComponent(caregiverEmail || "")}` +
+      `?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    return { link, when, subject, body, mailto };
+  }
+
+  /* ---------- Video tiles for the other people on the call ---------- */
+
+  // One big tile and one small tile. A stream goes to the tile of the role it came from.
+  // Needs these ids: remoteVideo, providerVideo, remoteTag, remoteTagName, remoteMuted (big tile)
+  // and extraTile, extraVideo, extraName, extraMuted (small tile).
+  function createRemoteViews({ mainRole, extraRole, nameFor }) {
+    const mainVideo = $("#remoteVideo");
+    const mainTile = $("#providerVideo");
+    const mainTag = $("#remoteTag");
+    const mainName = $("#remoteTagName");
+    const mainMuted = $("#remoteMuted");
+    const extraTile = $("#extraTile");
+    const extraVideo = $("#extraVideo");
+    const extraName = $("#extraName");
+    const extraMuted = $("#extraMuted");
+
+    const hasVideo = {};
+    const cameraOff = {};
+
+    function paint(who) {
+      const off = !hasVideo[who] || Boolean(cameraOff[who]);
+      if (who === mainRole) mainTile?.classList.toggle("remote-cam-off", off);
+      else if (who === extraRole) extraTile?.classList.toggle("cam-off", off);
+    }
+
+    function show(who, stream) {
+      hasVideo[who] = stream.getVideoTracks().length > 0;
+
+      if (who === mainRole && mainVideo && mainTile) {
+        mainVideo.srcObject = stream;
+        mainVideo.hidden = false;
+        mainVideo.play?.().catch(() => {});
+        mainTile.classList.add("has-remote");
+        if (mainTag) mainTag.hidden = false;
+        if (mainName) mainName.textContent = nameFor(who);
+      } else if (who === extraRole && extraTile && extraVideo) {
+        extraVideo.srcObject = stream;
+        extraVideo.play?.().catch(() => {});
+        extraTile.hidden = false;
+        if (extraName) extraName.textContent = nameFor(who);
+      }
+      paint(who);
+    }
+
+    function hide(who) {
+      hasVideo[who] = false;
+      cameraOff[who] = false;
+
+      if (who === mainRole && mainVideo && mainTile) {
+        mainVideo.srcObject = null;
+        mainVideo.hidden = true;
+        mainTile.classList.remove("has-remote", "remote-cam-off");
+        if (mainTag) mainTag.hidden = true;
+        if (mainMuted) mainMuted.hidden = true;
+      } else if (who === extraRole && extraTile && extraVideo) {
+        extraVideo.srcObject = null;
+        extraTile.hidden = true;
+        extraTile.classList.remove("cam-off");
+        if (extraMuted) extraMuted.hidden = true;
+      }
+    }
+
+    function setAv(who, muted, off) {
+      cameraOff[who] = Boolean(off);
+      const badge = who === mainRole ? mainMuted : who === extraRole ? extraMuted : null;
+      if (badge) badge.hidden = !muted;
+      paint(who);
+    }
+
+    return { show, hide, setAv, hideAll() { hide(mainRole); hide(extraRole); } };
+  }
+
   return {
     $, $$,
+    isValidEmail, buildCaregiverInvite, createRemoteViews,
     showScreen, bindScreenNav, readSummaryAloud,
     readStore, writeStore,
     bindToggle, initToolPanel, showMessage,
