@@ -38,8 +38,7 @@
     <p class="eyebrow">VIDEO VISITS FOR PEOPLE WITH APHASIA</p>
     <h1>Talk with your provider in the way that works for you.</h1>
     <p class="lead">
-      BeyondWords adds simple tools to your video visit: pictures to tap,
-      drawing, typing, and a voice that reads your words aloud.
+BeyondWords adds simple tools to your video visit: pictures to tap, drawing, typing, and a voice that reads your words aloud.
     </p>
     <div class="button-row">
       <button type="button" class="button button-primary" id="setupProfileButton">
@@ -50,11 +49,11 @@
   </div>
 
   <div class="welcome-content" id="returningWelcome" hidden>
-    <p class="eyebrow">COMMUNICATE YOUR WAY</p>
+    <p class="eyebrow">YOUR HEALTH VISITS, YOUR WAY</p>
     <h1>Talk with your provider in the way that works for you.</h1>
     <p class="lead">
-      Review your appointments, revisit past summaries, or update
-      your communication preferences.
+      Review your appointments, add topics for your next visit, invite your
+      caregiver, revisit past summaries, or update your communication tools.
     </p>
 
     <p class="hero-profile">
@@ -79,17 +78,17 @@
     <li class="step-card">
       <span class="step-number" aria-hidden="true">1</span>
       <h3>Tell us what helps</h3>
-      <p>Answer three short questions and pick the tools you want.</p>
+      <p>Share your name, pick the tools you want, and say whether a caregiver will help.</p>
     </li>
     <li class="step-card">
       <span class="step-number" aria-hidden="true">2</span>
       <h3>Check in</h3>
-      <p>Before each visit, share how you feel and what you want to talk about.</p>
+      <p>Before each visit, tap a face to show how you feel. Add what you want to talk about from your appointment card.</p>
     </li>
     <li class="step-card">
       <span class="step-number" aria-hidden="true">3</span>
       <h3>Join your visit</h3>
-      <p>Your chosen tools appear on the call. Nothing extra to find.</p>
+      <p>Your chosen tools appear on the call. Your caregiver can join from their own device.</p>
     </li>
   </ol>
 </section>
@@ -152,21 +151,39 @@
         <div class="progress-track">
           <span id="quizProgressFill"></span>
         </div>
-        <p id="quizProgressText" aria-live="polite">Step 1 of 3</p>
+        <p id="quizProgressText" aria-live="polite">Step 1 of 4</p>
       </div>
 
       <form id="prepareForm" class="card form-stack">
 
 
-        <!-- Question 1: communication methods -->
+        <!-- Step 1: about you -->
         <section class="quiz-page" data-quiz-page="1" hidden>
-          <p class="eyebrow">QUESTION 1 OF 3</p>
-          <h3>What helps you talk?</h3>
-          <p>Pick all that help.</p>
-          <p class="helper-text">Your provider will see your answers.</p>
+          <p class="eyebrow">STEP 1 OF 4</p>
+          <h3>First, tell us about you.</h3>
+          <p class="helper-text">Your provider will see your name. We use your email to send you your visit summary.</p>
+
+          <div class="form-field">
+            <label for="profileName">Your name</label>
+            <input type="text" id="profileName" name="profileName" autocomplete="name">
+          </div>
+
+          <div class="form-field">
+            <label for="profileEmail">Your email</label>
+            <input type="email" id="profileEmail" name="profileEmail" autocomplete="email" inputmode="email">
+          </div>
+
+          <p class="field-error" role="alert" data-error-for="1" hidden></p>
+        </section>
+
+        <!-- Step 2: communication tools -->
+        <section class="quiz-page" data-quiz-page="2" hidden>
+          <p class="eyebrow">STEP 2 OF 4</p>
+          <h3>Which of the following communication tools would you like to use in your appointment?</h3>
+          <p class="select-hint"><i class="fa-solid fa-square-check" aria-hidden="true"></i> Select all that apply. You can pick more than one.</p>
 
           <fieldset>
-            <legend>My communication methods</legend>
+            <legend class="visually-hidden">Communication tools (select all that apply)</legend>
 
             <div class="choice-grid two">
               <label class="check-card">
@@ -188,12 +205,6 @@
               </label>
 
               <label class="check-card">
-                <input type="checkbox" name="methods" value="Support person">
-                <i class="fa-solid fa-user-group method-icon" aria-hidden="true"></i>
-                <span class="method-text"><span class="method-name">Support person</span><small>Someone helps me</small></span>
-              </label>
-
-              <label class="check-card">
                 <input type="checkbox" name="methods" value="Gestures">
                 <i class="fa-solid fa-hands method-icon" aria-hidden="true"></i>
                 <span class="method-text"><span class="method-name">Gestures</span><small>Tap picture buttons</small></span>
@@ -208,50 +219,52 @@
           </fieldset>
         </section>
 
-        <!-- Question 2: caregiver -->
-        <section class="quiz-page" data-quiz-page="2" hidden>
-          <p class="eyebrow">QUESTION 2 OF 3</p>
-          <h3>If you have a caregiver, would you like them to help during your visit?</h3>
+        <!-- Step 3: caregiver -->
+        <section class="quiz-page" data-quiz-page="3" hidden>
+          <p class="eyebrow">STEP 3 OF 4</p>
+          <h3>Do you have a caregiver that you would like to help during your visit?</h3>
 
           <fieldset>
+            <legend class="visually-hidden">Caregiver</legend>
             <div class="choice-grid two">
               <label class="check-card">
-                <input type="radio" name="caregiverInvolvement" value="None">
+                <input type="radio" name="caregiverInvolvement" value="Yes">
+                <i class="fa-solid fa-user-group method-icon" aria-hidden="true"></i>
+                <span>Yes</span>
+              </label>
+
+              <label class="check-card">
+                <input type="radio" name="caregiverInvolvement" value="No">
                 <i class="fa-solid fa-user method-icon" aria-hidden="true"></i>
-                <span>No help</span>
-              </label>
-
-              <label class="check-card">
-                <input type="radio" name="caregiverInvolvement" value="Some">
-                <i class="fa-solid fa-user-plus method-icon" aria-hidden="true"></i>
-                <span>Help when needed</span>
-              </label>
-
-              <label class="check-card">
-                <input type="radio" name="caregiverInvolvement" value="Throughout">
-                <i class="fa-solid fa-users method-icon" aria-hidden="true"></i>
-                <span>Help throughout</span>
+                <span>No</span>
               </label>
             </div>
           </fieldset>
 
-          <div class="support-person-field">
-            <label for="supportPerson">Who is joining you today? (Optional)</label>
-            <p id="supportPersonHelp" class="helper-text">
-              You can name a family member, friend, or another support person.
-            </p>
-            <input type="text" id="supportPerson" name="supportPerson"
-                   aria-describedby="supportPersonHelp">
+          <div class="reveal-box" id="caregiverDetails" hidden>
+            <p class="helper-text">We will email your caregiver a link so they can join the visit on their own device.</p>
+
+            <div class="form-field">
+              <label for="caregiverName">Your caregiver's name</label>
+              <input type="text" id="caregiverName" name="caregiverName" autocomplete="off">
+            </div>
+
+            <div class="form-field">
+              <label for="caregiverEmail">Your caregiver's email</label>
+              <input type="email" id="caregiverEmail" name="caregiverEmail" autocomplete="off" inputmode="email">
+            </div>
           </div>
+
+          <p class="field-error" role="alert" data-error-for="3" hidden></p>
         </section>
 
-        <!-- Question 4: visit summary -->
-        <section class="quiz-page" data-quiz-page="3" hidden>
-          <p class="eyebrow">QUESTION 3 OF 3</p>
+        <!-- Step 4: visit summary -->
+        <section class="quiz-page" data-quiz-page="4" hidden>
+          <p class="eyebrow">STEP 4 OF 4</p>
           <h3>Would you like a summary of your visit?</h3>
 
           <fieldset>
-            <legend>Would you like a summary?</legend>
+            <legend class="visually-hidden">Would you like a summary?</legend>
 
             <div class="choice-grid two">
               <label class="check-card">
@@ -266,29 +279,22 @@
             </div>
           </fieldset>
 
-          <fieldset id="summaryRecipientsField">
-            <legend>Who should receive the summary?</legend>
+          <div class="email-box" id="summaryEmails" hidden>
+            <h4><i class="fa-solid fa-envelope" aria-hidden="true"></i> Where should we email your summary?</h4>
+            <p class="helper-text">Leave a box empty if you do not want a copy sent there.</p>
 
-            <div class="choice-grid two">
-              <label class="check-card">
-                <input type="radio" name="summaryRecipients" value="Me">
-                <i class="fa-solid fa-user method-icon" aria-hidden="true"></i>
-                <span>Send it to me</span>
-              </label>
-
-              <label class="check-card">
-                <input type="radio" name="summaryRecipients" value="Caregiver">
-                <i class="fa-solid fa-user-plus method-icon" aria-hidden="true"></i>
-                <span>Send it to my caregiver</span>
-              </label>
-
-              <label class="check-card">
-                <input type="radio" name="summaryRecipients" value="Both">
-                <i class="fa-solid fa-users method-icon" aria-hidden="true"></i>
-                <span>Send it to both of us</span>
-              </label>
+            <div class="form-field">
+              <label for="summaryEmailMe">My email</label>
+              <input type="email" id="summaryEmailMe" name="summaryEmailMe" autocomplete="off" inputmode="email">
             </div>
-          </fieldset>
+
+            <div class="form-field" id="summaryCaregiverField">
+              <label for="summaryEmailCaregiver">My caregiver's email</label>
+              <input type="email" id="summaryEmailCaregiver" name="summaryEmailCaregiver" autocomplete="off" inputmode="email">
+            </div>
+          </div>
+
+          <p class="field-error" role="alert" data-error-for="4" hidden></p>
         </section>
 
         
@@ -322,7 +328,7 @@
     <p class="eyebrow">STEP 1 OF 3 · CHECK-IN</p>
     <h2>Tell your provider how you're feeling</h2>
     <p>
-      Your provider will see your answers before the visit starts.
+      Your provider will see your answer before the visit starts.
       This helps them adjust how they talk with you, for example by
       going slower or taking breaks. You can take your time.
     </p>
@@ -354,17 +360,11 @@
       </div>
     </fieldset>
 
-    <div class="form-field">
-      <label for="todayTopics">
-        What would you like to discuss today?
-      </label>
-      <p class="helper-text">
-        You can type a few words, a question, or anything you want
-        your provider to know.
-      </p>
-      <textarea id="todayTopics" name="todayTopics" rows="4"
-        placeholder="I would like to talk about..."></textarea>
-    </div>
+    <p class="helper-text topics-hint">
+      <i class="fa-regular fa-note-sticky" aria-hidden="true"></i>
+      Want to add things to talk about? You or your caregiver can do that any time
+      from the <strong>Topics &amp; notes</strong> button on your appointment card.
+    </p>
 
     <div class="button-row">
       <button type="button" class="button button-secondary"
@@ -478,11 +478,62 @@
         <button type="button" class="button button-secondary" id="summaryRead"><i class="fa-solid fa-volume-high" aria-hidden="true"></i> Read aloud</button>
         <button type="button" class="button button-secondary" id="summaryPrint"><i class="fa-solid fa-print" aria-hidden="true"></i> Print</button>
         <button type="button" class="button button-secondary" id="summaryPdf"><i class="fa-solid fa-file-pdf" aria-hidden="true"></i> Download PDF</button>
-        <button type="button" class="button button-primary" id="summarySend"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i> Send to caregiver</button>
+        <button type="button" class="button button-primary" id="summarySend"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i> Email this summary</button>
       </div>
       <p id="summarySendStatus" class="helper-text no-print" role="status" aria-live="polite"></p>
       <article id="summaryDocument" class="summary-document" aria-label="After-visit summary"></article>
     </section>
+
+    <dialog id="topicsDialog" class="dialog" aria-labelledby="topicsTitle">
+      <form method="dialog" id="topicsForm" class="form-stack">
+        <h2 id="topicsTitle">Topics &amp; notes for this visit</h2>
+        <p class="helper-text">
+          Write what you want to talk about. Your caregiver can add notes here too.
+          Your provider will see this before the visit and it is added to your summary.
+        </p>
+        <div class="form-field">
+          <label for="topicsText">Things to talk about</label>
+          <textarea id="topicsText" rows="6" placeholder="I would like to talk about..."></textarea>
+        </div>
+        <div class="button-row">
+          <button type="button" class="button button-secondary" id="topicsCancel">Cancel</button>
+          <button type="submit" class="button button-primary" value="save">Save</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="inviteDialog" class="dialog" aria-labelledby="inviteTitle">
+      <form method="dialog" id="inviteForm" class="form-stack">
+        <h2 id="inviteTitle">Invite your caregiver</h2>
+        <p class="helper-text">
+          Your caregiver gets a link to join this visit on their own device. They can see and hear
+          everyone, help write the summary, take notes, and send your provider a private message.
+        </p>
+        <div class="form-field">
+          <label for="inviteName">Caregiver's name</label>
+          <input type="text" id="inviteName" autocomplete="off">
+        </div>
+        <div class="form-field">
+          <label for="inviteEmail">Caregiver's email</label>
+          <input type="email" id="inviteEmail" autocomplete="off" inputmode="email">
+        </div>
+        <p class="field-error" id="inviteError" role="alert" hidden></p>
+        <p class="helper-text" id="inviteNote">
+          Demonstration: "Email the invite" opens your email app with the message ready to send.
+          You can also copy the link and send it yourself.
+        </p>
+        <div class="button-row">
+          <button type="button" class="button button-secondary" id="inviteClose">Close</button>
+          <button type="button" class="button button-secondary" id="inviteCopy">
+            <i class="fa-regular fa-copy" aria-hidden="true"></i> Copy link
+          </button>
+          <button type="submit" class="button button-primary" value="send">
+            <i class="fa-solid fa-paper-plane" aria-hidden="true"></i> Email the invite
+          </button>
+        </div>
+        <p class="helper-text" id="inviteStatus" role="status" aria-live="polite"></p>
+      </form>
+    </dialog>
 
     <dialog id="rescheduleDialog" class="dialog" aria-labelledby="rescheduleTitle">
       <form method="dialog" id="rescheduleForm" class="form-stack">
@@ -636,6 +687,13 @@
           <h2 id="callProviderName">Your provider will appear here</h2>
           <p id="callProviderRole">This is a video-call demonstration.</p>
           <span class="video-demo-label">VIDEO PREVIEW</span>
+        </div>
+
+        <div class="extra-tile" id="extraTile" hidden>
+          <video id="extraVideo" autoplay playsinline></video>
+          <div class="extra-avatar" aria-hidden="true"><i class="fa-solid fa-user"></i></div>
+          <span class="extra-name" id="extraName">Caregiver</span>
+          <span class="extra-muted" id="extraMuted" hidden><i class="fa-solid fa-microphone-slash" aria-hidden="true"></i> Muted</span>
         </div>
 
         <div class="self-view">
@@ -797,7 +855,7 @@
       </nav>
 
       <p class="footer-note">
-        Demonstration only. Not for real medical use. In an emergency, call 911.
+        Demonstration only. Not for real medical use. In an emergency, call 911. For a health crisis in the US, call or text 988.
         &copy; 2026 BeyondWords
       </p>
     </div>
