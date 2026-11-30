@@ -37,11 +37,11 @@
 
     // Live connection first, then this browser's copy (same computer),
     // then the last profile a patient device sent, then the demo patient.
-    if (live.isConnected() && remote) return remote;
+    if (live.isConnected("patient") && remote) return remote;
     return (hasLocal && local) || remote || BW.demo.patient.profile;
   }
 
-  const patientName = () => BW.demo.patient.name;
+  const patientName = () => getPatient().name || BW.demo.patient.name;
   const patientFirst = () => patientName().split(/\s+/)[0];
   const providerName = () => BW.demo.provider.name;
 
@@ -123,6 +123,8 @@
   };
 
   const CAREGIVER_TEXT = {
+    Yes: "The patient would like their caregiver to help during the visit.",
+    No: "The patient would like to take part on their own, without a caregiver.",
     None: "The patient would like to take part on their own, without caregiver help.",
     Some: "A caregiver may help when the patient asks for it.",
     Throughout: "The patient would like their caregiver to help throughout the visit."
@@ -196,7 +198,7 @@
     }
 
     if (saved.extraNotes) {
-      tips.push(`Support person joining: ${saved.extraNotes}.`);
+      tips.push(`Caregiver: ${saved.extraNotes}. They can join on their own device and send you a private message.`);
     }
 
     if (completed) tips.push("Check understanding respectfully.");
@@ -241,7 +243,7 @@
 
     setText(
       "patientTodayTopics",
-      appointment?.todayTopics || "The patient has not added discussion topics yet."
+      appointment?.todayTopics || "No topics or notes have been added yet."
     );
 
     setText(
@@ -647,6 +649,7 @@ function renderCompleted() {
       live.send({ type: "admit" });
       sendAv();
       live.send(summaryCollab.full());
+      sendRoster();
     }
   }
 
@@ -803,7 +806,8 @@ function renderCompleted() {
     callClock.stop();
     media.stop();
     if (selfVideo) selfVideo.srcObject = null;
-    hideRemoteStream();
+    remoteViews.hideAll();
+    resetCaregiver();
 
     // Close out the visit with whatever was written together.
     const appointment = getActiveAppointment();
@@ -853,67 +857,122 @@ function renderCompleted() {
   }
   /* ---------- Live connection and shared summary ---------- */
 
-  const remoteVideo = $("#remoteVideo");
-  const providerTile = $("#providerVideo");
   let summaryCollab = null;
   let myMuted = false;
   let myCameraOff = false;
-  let remoteHasVideo = false;
-  let remoteCameraOff = false;
+
+  // Big tile: the patient. Small tile: the caregiver, when they join.
+  let caregiverName = "";
+  let caregiverHere = false;
+  const caregiverLabel = () => caregiverName || getPatient().caregiverName || "Caregiver";
+
+  const remoteViews = BW.createRemoteViews({
+    mainRole: "patient",
+    extraRole: "caregiver",
+    nameFor: who => (who === "caregiver" ? caregiverLabel() : patientName())
+  });
 
   function paintLiveStatus() {
     summaryCollab?.setConnected(live.isConnected());
   }
 
+  function sendAv(to) {
+    live.send({ type: "av", muted: myMuted, cameraOff: myCameraOff }, to);
+  }
 
-  function sendAv() {
-    live.send({ type: "av", muted: myMuted, cameraOff: myCameraOff });
+  // Tell everyone who is here. The caregiver uses this to know when to call the patient.
+  function sendRoster() {
+    const appointment = getActiveAppointment();
+    live.send({
+      type: "roster",
+      roles: live.connectedRoles(),
+      patientInCall: Boolean(appointment?.patientPresent && appointment.phase === "in-visit")
+    });
+  }
+
+  /* ---------- Caregiver: joining and private chat ---------- */
+
+  const caregiverTool = $("#caregiverTool");
+  const caregiverBadge = $("#caregiverBadge");
+  const caregiverPill = $("#callCaregiverPill");
+  const caregiverPanel = $("#caregiverPanel");
+  let unreadPrivate = 0;
+
+  // Only the provider and the caregiver ever see these. Nothing is saved.
+  const privateChat = BW.privateChat.mount(caregiverPanel, {
+    note: "Only you and the caregiver can see these messages. The patient cannot.",
+    placeholder: "Write a private message to the caregiver...",
+    selfLabel: "You",
+    otherLabel: "Caregiver",
+    onSend: text => live.send({ type: "private", text }, "caregiver")
+  });
+
+  function setUnread(count) {
+    unreadPrivate = count;
+    if (caregiverBadge) {
+      caregiverBadge.textContent = String(count);
+      caregiverBadge.hidden = !count;
+      caregiverBadge.setAttribute("aria-label", `${count} unread private messages`);
+    }
+  }
+
+  caregiverTool?.addEventListener("click", () => setUnread(0));
+
+  function paintCaregiver() {
+    if (caregiverPill) caregiverPill.hidden = !caregiverHere;
+    if (caregiverTool) caregiverTool.hidden = !caregiverHere;
+    setText("callCaregiverText", `${caregiverLabel()} joined`, "");
+  }
+
+  function caregiverJoined() {
+    if (caregiverHere) return;
+    caregiverHere = true;
+    paintCaregiver();
+    if (!callScreen.hidden) toast(`${caregiverLabel()} (caregiver) joined the call.`);
+    else alertProvider(`${caregiverLabel()} (caregiver) is online.`);
+  }
+
+  function caregiverGone() {
+    if (!caregiverHere) return;
+    caregiverHere = false;
+    remoteViews.hide("caregiver");
+    if (caregiverPanel && !caregiverPanel.hidden) panels.close();
+    paintCaregiver();
+    if (!callScreen.hidden) toast(`${caregiverLabel()} left the call.`);
+  }
+
+  function resetCaregiver() {
+    caregiverHere = false;
+    caregiverName = "";
+    paintCaregiver();
+    privateChat.clear();
+    setUnread(0);
   }
 
   function startLive() {
     live.start("provider", {
       status: paintLiveStatus,
-      open: () => {
-        live.send({ type: "hello", role: "provider", name: providerName() });
+      open: who => {
+        live.send({ type: "hello", role: "provider", name: providerName() }, who);
         paintLiveStatus();
+        if (who === "caregiver") caregiverJoined();
         if (!callScreen.hidden) {
-          live.send({ type: "admit" });
-          sendAv();
-          if (summaryCollab) live.send(summaryCollab.full());
+          live.send({ type: "admit" }, who);
+          sendAv(who);
+          if (summaryCollab) live.send(summaryCollab.full(), who);
         }
+        sendRoster();
       },
       message: handleLiveMessage,
-      close: () => patientGone("Your patient disconnected."),
-      stream: showRemoteStream,
-      streamEnded: hideRemoteStream
+      close: who => {
+        if (who === "caregiver") caregiverGone();
+        else patientGone("Your patient disconnected.");
+        sendRoster();
+      },
+      stream: (stream, who) => remoteViews.show(who, stream),
+      streamEnded: who => remoteViews.hide(who)
     }, media);
     paintLiveStatus();
-  }
-
-  function showRemoteStream(stream) {
-    if (!remoteVideo || !providerTile) return;
-    remoteHasVideo = stream.getVideoTracks().length > 0;
-    remoteVideo.srcObject = stream;
-    remoteVideo.hidden = false;
-    remoteVideo.play?.().catch(() => {});
-    providerTile.classList.add("has-remote");
-    $("#remoteTag").hidden = false;
-    setText("remoteTagName", patientName(), "Your patient");
-    applyRemoteAv();
-  }
-
-  function hideRemoteStream() {
-    if (!remoteVideo || !providerTile) return;
-    remoteVideo.srcObject = null;
-    remoteVideo.hidden = true;
-    providerTile.classList.remove("has-remote", "remote-cam-off");
-    $("#remoteTag").hidden = true;
-    const muted = $("#remoteMuted");
-    if (muted) muted.hidden = true;
-  }
-
-  function applyRemoteAv() {
-    providerTile?.classList.toggle("remote-cam-off", !remoteHasVideo || remoteCameraOff);
   }
 
   function patientGone(text) {
@@ -941,20 +1000,28 @@ function renderCompleted() {
 
     if (target) {
       activeAppointmentId = target.id;
+      const checkin = message.checkin || {};
+
+      // Topics and notes can be added any time before the visit, so always take the newest.
+      if (message.appointmentId === target.id && typeof checkin.topics === "string") {
+        target.todayTopics = checkin.topics;
+      }
+      if (checkin.mood) {
+        target.todayMood = checkin.mood;
+        target.checkinAt = checkin.at || target.checkinAt;
+      }
       if (message.present) {
         Object.assign(target, {
           patientPresent: true,
-          phase: callScreen.hidden ? "waiting" : "in-visit",
-          todayMood: message.checkin?.mood || target.todayMood,
-          todayTopics: message.checkin?.topics || target.todayTopics,
-          checkinAt: message.checkin?.at || target.checkinAt
+          phase: callScreen.hidden ? "waiting" : "in-visit"
         });
-        saveAppointments(items);
       }
+      saveAppointments(items);
     }
 
     renderPatient();
     renderDashboard();
+    sendRoster();
 
     // Only profile details so far: the patient's device is open but not in the waiting room.
     if (!message.present) return;
@@ -970,20 +1037,41 @@ function renderCompleted() {
   function handleLiveMessage(message) {
     switch (message.type) {
       case "hello":
-        if (message.role === "patient") applyPatientHello(message);
+        if (message.role === "caregiver") {
+          caregiverName = message.name || "";
+          caregiverJoined();
+          paintCaregiver();
+        } else if (message.role === "patient") {
+          applyPatientHello(message);
+        }
         break;
 
       case "presence":
+        if (message.from !== "patient") break;
         updateAppointment({
           patientPresent: message.phase !== "scheduled",
           phase: message.phase
         });
         renderDashboard();
         updatePatientPresence(true);
+        sendRoster();
         break;
 
-      case "message":
-        showMessage(callMessage, `${patientFirst()}: ${message.text}`);
+      case "message": {
+        const who = message.from === "caregiver"
+          ? (message.name || caregiverLabel())
+          : patientFirst();
+        showMessage(callMessage, `${who}: ${message.text}`);
+        break;
+      }
+
+      case "private":
+        if (message.from !== "caregiver" || typeof message.text !== "string") break;
+        privateChat.add(message.text, false);
+        if (caregiverPanel.hidden) {
+          setUnread(unreadPrivate + 1);
+          toast(`Private message from ${caregiverLabel()}. Open "Caregiver chat".`);
+        }
         break;
 
       case "gesture":
@@ -994,13 +1082,9 @@ function renderCompleted() {
         showRemoteDrawing(message.image);
         break;
 
-      case "av": {
-        remoteCameraOff = Boolean(message.cameraOff);
-        const badge = $("#remoteMuted");
-        if (badge) badge.hidden = !message.muted;
-        applyRemoteAv();
+      case "av":
+        remoteViews.setAv(message.from, message.muted, message.cameraOff);
         break;
-      }
 
       case "summary":
       case "summary-full":
@@ -1008,7 +1092,8 @@ function renderCompleted() {
         break;
 
       case "left":
-        patientGone("Your patient left the call.");
+        if (message.from === "caregiver") caregiverGone();
+        else patientGone("Your patient left the call.");
         break;
 
       default:
@@ -1053,6 +1138,7 @@ function renderCompleted() {
     summaryCollab = collab.mount($("#summaryPanel"), {
       role: "provider",
       otherName: patientFirst(),
+      nameFor: from => (from === "caregiver" ? caregiverLabel() : patientFirst()),
       getStored: () => appointment?.afterVisitSummary,
       onChange: change => {
         live.send({ type: "summary", ...change });
