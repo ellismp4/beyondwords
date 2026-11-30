@@ -1,10 +1,16 @@
 /* =========================================================
    Live visit: a real video call and shared writing between a
-   patient on one device and a provider on another.
+   patient, a provider and (optionally) a caregiver, each on
+   their own device.
 
    Uses PeerJS (WebRTC). Video and audio go straight between
-   the two browsers. PeerJS's free public service only helps
+   the browsers. PeerJS's free public service only helps
    them find each other at the start.
+
+   The provider is the hub: the patient and the caregiver each
+   connect to the provider, and the provider passes shared things
+   (messages, the summary, drawings) on to the other person.
+   Private messages are never passed on.
    Depends on js/shared.js and the PeerJS script.
    ========================================================= */
 BW.live = (() => {
@@ -12,8 +18,12 @@ BW.live = (() => {
 
   const ROOM = "demo-room";
 
+  // Message types the provider passes on to everyone else in the visit.
+  const RELAYED = new Set(["message", "gesture", "summary", "summary-full", "av", "drawing"]);
+
   let peer = null;
-  let conn = null;
+  let conns = {};   // remote role -> data connection
+  let calls = {};   // remote role -> video call
   let media = null;
   let role = null;
   let handlers = {};
@@ -22,9 +32,11 @@ BW.live = (() => {
   let retryTimer = null;
   let idAttempts = 0;
   let silent = null;
+  const callStarted = {};   // remote role -> when we last started a call to them
 
   const idFor = which => `beyondwords-${ROOM}-${which}`;
-  const other = () => (role === "patient" ? "provider" : "patient");
+  const roleOf = id => String(id || "").replace(`beyondwords-${ROOM}-`, "");
+  const isHub = () => role === "provider";
 
   /* ----- Status ----- */
 
@@ -32,6 +44,12 @@ BW.live = (() => {
     if (status === next) return;
     status = next;
     handlers.status?.(status);
+  }
+
+  function refreshStatus() {
+    if (stopped || !peer || !peer.open) return;
+    const any = Object.values(conns).some(item => item && item.open);
+    setStatus(any ? "connected" : isHub() ? "online" : "waiting-peer");
   }
 
   /* ----- Starting and stopping ----- */
@@ -57,9 +75,11 @@ BW.live = (() => {
   function stop() {
     stopped = true;
     clearTimeout(retryTimer);
-    try { conn?.close(); } catch (error) { /* already closed */ }
+    Object.values(conns).forEach(item => { try { item.close(); } catch (error) { /* already closed */ } });
+    Object.values(calls).forEach(item => { try { item.close(); } catch (error) { /* already closed */ } });
     try { peer?.destroy(); } catch (error) { /* already closed */ }
-    conn = null;
+    conns = {};
+    calls = {};
     peer = null;
     status = "idle";
   }
@@ -89,11 +109,17 @@ BW.live = (() => {
     mine.on("open", () => {
       if (stopped || peer !== mine) return;
       idAttempts = 0;
-      setStatus(role === "patient" ? "waiting-peer" : "online");
-      if (role === "patient") connectToProvider();
+      setStatus(isHub() ? "online" : "waiting-peer");
+      if (!isHub()) connectToProvider();
     });
 
-    mine.on("connection", incoming => adopt(incoming));
+    mine.on("connection", incoming => {
+      const from = roleOf(incoming.peer);
+      // The provider takes the patient and the caregiver. Everyone else only talks to the provider.
+      const allowed = isHub() ? (from === "patient" || from === "caregiver") : from === "provider";
+      if (allowed) adopt(incoming);
+      else { try { incoming.close(); } catch (error) { /* ignore */ } }
+    });
     mine.on("call", incoming => answer(incoming));
 
     mine.on("disconnected", () => {
@@ -112,8 +138,11 @@ BW.live = (() => {
         peer = null;
         retryTimer = setTimeout(() => { if (!stopped) openPeer(); }, 4000);
       } else if (error.type === "peer-unavailable") {
-        setStatus("waiting-peer");
-        scheduleConnect();
+        // The provider is not online yet. (A missed call to someone else is ignored.)
+        if (!isHub() && !(conns.provider && conns.provider.open)) {
+          setStatus("waiting-peer");
+          scheduleConnect();
+        }
       } else if (["network", "server-error", "socket-error", "socket-closed"].includes(error.type)) {
         setStatus("offline");
         retryTimer = setTimeout(() => {
@@ -126,12 +155,12 @@ BW.live = (() => {
     });
   }
 
-  /* ----- Data connection ----- */
+  /* ----- Data connections ----- */
 
   function scheduleConnect() {
     clearTimeout(retryTimer);
     retryTimer = setTimeout(() => {
-      if (!stopped && role === "patient" && !(conn && conn.open)) connectToProvider();
+      if (!stopped && !isHub() && !(conns.provider && conns.provider.open)) connectToProvider();
     }, 3000);
   }
 
@@ -141,44 +170,74 @@ BW.live = (() => {
   }
 
   function adopt(next) {
-    if (conn && conn !== next) {
-      try { conn.close(); } catch (error) { /* ignore */ }
+    const remote = roleOf(next.peer);
+    const previous = conns[remote];
+    if (previous && previous !== next) {
+      try { previous.close(); } catch (error) { /* ignore */ }
     }
-    conn = next;
+    conns[remote] = next;
 
     next.on("open", () => {
-      if (conn !== next) return;
-      setStatus("connected");
-      handlers.open?.();
+      if (conns[remote] !== next) return;
+      refreshStatus();
+      handlers.open?.(remote);
     });
 
     next.on("data", data => {
-      if (conn === next && data && typeof data === "object") handlers.message?.(data);
+      if (conns[remote] !== next || !data || typeof data !== "object") return;
+
+      // The provider knows who really sent a message. Everyone else trusts the
+      // "from" the provider put on it when passing it along.
+      const message = { ...data, from: isHub() ? remote : (data.from || remote) };
+
+      if (isHub() && RELAYED.has(message.type)) {
+        Object.entries(conns).forEach(([other, item]) => {
+          if (other !== remote && item && item.open) {
+            try { item.send(message); } catch (error) { /* ignore */ }
+          }
+        });
+      }
+      handlers.message?.(message);
     });
 
     const lost = () => {
-      if (conn !== next) return;
-      conn = null;
+      if (conns[remote] !== next) return;
+      delete conns[remote];
       if (stopped) return;
-      setStatus(role === "patient" ? "waiting-peer" : "online");
-      handlers.close?.();
-      if (role === "patient") scheduleConnect();
+      refreshStatus();
+      handlers.close?.(remote);
+      if (!isHub()) scheduleConnect();
     };
 
     next.on("close", lost);
     next.on("error", lost);
   }
 
-  const isConnected = () => Boolean(conn && conn.open);
+  // isConnected() is true when anyone is connected; isConnected("caregiver") asks about one person.
+  function isConnected(who) {
+    if (who) return Boolean(conns[who] && conns[who].open);
+    return Object.values(conns).some(item => item && item.open);
+  }
 
-  function send(message) {
-    if (!isConnected()) return false;
-    try {
-      conn.send(message);
-      return true;
-    } catch (error) {
-      return false;
-    }
+  const connectedRoles = () => Object.keys(conns).filter(who => conns[who] && conns[who].open);
+
+  // Send to the other side. The provider sends to everyone, or to one person
+  // when "to" is given ("patient" or "caregiver"). Everyone else sends to the provider.
+  function send(message, to) {
+    const out = { ...message, from: role };
+    const targets = isHub()
+      ? (to ? [conns[to]] : Object.values(conns))
+      : [conns.provider];
+
+    let sent = false;
+    targets.forEach(item => {
+      if (!item || !item.open) return;
+      try {
+        item.send(out);
+        sent = true;
+      } catch (error) { /* ignore */ }
+    });
+    return sent;
   }
 
   /* ----- Video and audio ----- */
@@ -198,15 +257,36 @@ BW.live = (() => {
   const localStream = () => media?.getStream?.() || silentStream();
 
   function wireCall(call) {
-    call.on("stream", remote => handlers.stream?.(remote));
-    call.on("close", () => handlers.streamEnded?.());
-    call.on("error", () => handlers.streamEnded?.());
+    const remote = roleOf(call.peer);
+    const old = calls[remote];
+    calls[remote] = call;
+    if (old && old !== call) {
+      try { old.close(); } catch (error) { /* ignore */ }
+    }
+
+    const ended = () => {
+      if (calls[remote] !== call) return;
+      delete calls[remote];
+      handlers.streamEnded?.(remote);
+    };
+
+    call.on("stream", stream => {
+      if (calls[remote] === call) handlers.stream?.(stream, remote);
+    });
+    call.on("close", ended);
+    call.on("error", ended);
   }
 
-  function startCall() {
-    if (!peer || !isConnected()) return false;
+  // Patient and caregiver call the provider. The caregiver can also call the patient: startCall("patient").
+  function startCall(to) {
+    const target = to || (isHub() ? null : "provider");
+    if (!peer || !target || !isConnected()) return false;
+    // Already in a call (or just started one) with this person.
+    const existing = calls[target];
+    if (existing && (existing.open || Date.now() - (callStarted[target] || 0) < 8000)) return true;
+    callStarted[target] = Date.now();
     try {
-      wireCall(peer.call(idFor(other()), localStream()));
+      wireCall(peer.call(idFor(target), localStream()));
       return true;
     } catch (error) {
       return false;
@@ -219,21 +299,21 @@ BW.live = (() => {
   }
 
   return {
-    start, stop, send, startCall, isConnected,
+    start, stop, send, startCall, isConnected, connectedRoles,
     get status() { return status; }
   };
 })();
 
 /* =========================================================
-   Shared writing: the after-visit summary both people can
-   edit during the call. Each field keeps the time of its last
-   edit and the newest edit wins, so nothing is lost when both
-   people type in different boxes.
+   Shared writing: the after-visit summary everyone in the
+   visit can edit during the call. Each field keeps the time of
+   its last edit and the newest edit wins, so nothing is lost
+   when people type in different boxes.
    ========================================================= */
 BW.collab = (() => {
   const { $ } = BW;
 
-  // The date and time of the next visit. The provider sets it; the patient sees it.
+  // The date and time of the next visit. The provider sets it; everyone else sees it.
   const FOLLOW_UP = ["followUp", "Next visit"];
 
   const FIELDS = [
@@ -243,7 +323,7 @@ BW.collab = (() => {
   ];
 
   function mount(container, options) {
-    const { role, otherName, onChange, getStored } = options;
+    const { role, otherName, onChange, getStored, nameFor, intro: introText, offlineText } = options;
     const isProvider = role === "provider";
 
     // value + time of the last edit, for every shared field
@@ -257,9 +337,9 @@ BW.collab = (() => {
 
     const intro = document.createElement("p");
     intro.className = "helper-text";
-    intro.textContent = isProvider
-      ? "Write this together with your patient. What either of you types appears on both screens."
-      : "You and your provider write this together. What either of you types appears on both screens.";
+    intro.textContent = introText || (isProvider
+      ? "Write this together with your patient. What anyone types appears on every screen."
+      : "Everyone in the visit writes this together. What anyone types appears on every screen.");
 
     const live = document.createElement("p");
     live.className = "collab-live";
@@ -270,6 +350,7 @@ BW.collab = (() => {
 
     const inputs = {};
     let typingTimer;
+    const offline = offlineText || "Not connected yet. Your changes are saved on this device and will sync when you connect.";
 
     function setLive(state, text) {
       live.dataset.state = state;
@@ -307,7 +388,7 @@ BW.collab = (() => {
       container.append(wrap);
     });
 
-    // Next visit: the provider picks a day and time, the patient sees it.
+    // Next visit: the provider picks a day and time, everyone else sees it.
     const followWrap = document.createElement("div");
     followWrap.className = "collab-field";
     const followLabel = document.createElement("label");
@@ -339,7 +420,7 @@ BW.collab = (() => {
     followWrap.append(followLabel, followInput, followNote);
     container.append(followWrap);
 
-    setLive("off", "Not connected yet. Your changes are saved on this device.");
+    setLive("off", offline);
 
     function snapshot() {
       const out = {};
@@ -350,8 +431,12 @@ BW.collab = (() => {
     // Apply someone else's newer edit. Keeps the cursor where it was.
     function merge(field, value, time) {
       if (!(field in data) || typeof value !== "string") return false;
-      if (time <= data[field].t) return false;
-      data[field] = { v: value, t: time };
+      // A box we have never touched takes what the other person already has,
+      // even if they wrote it before this visit started (time 0).
+      const untouched = data[field].t === 0 && !data[field].v && value;
+      if (time <= data[field].t && !untouched) return false;
+      if (value === data[field].v) return false;
+      data[field] = { v: value, t: Math.max(time, data[field].t) };
 
       const el = inputs[field];
       if (el && el.value !== value) {
@@ -376,12 +461,13 @@ BW.collab = (() => {
         return { type: "summary-full", data };
       },
 
-      // Handle a summary message from the other person.
+      // Handle a summary message from someone else in the visit.
       receive(message) {
         if (message.type === "summary") {
           const changed = merge(message.field, message.v, message.t);
           if (changed) {
-            setLive("typing", `${otherName} is writing…`);
+            const who = nameFor?.(message.from) || otherName;
+            setLive("typing", `${who} is writing…`);
             clearTimeout(typingTimer);
             typingTimer = setTimeout(() => setLive("on", `Live with ${otherName}.`), 2200);
           }
@@ -401,15 +487,10 @@ BW.collab = (() => {
 
       // Show the connection state above the writing boxes.
       setConnected(connected) {
-        setLive(
-          connected ? "on" : "off",
-          connected
-            ? `Live with ${otherName}.`
-            : "Not connected yet. Your changes are saved on this device and will sync when you connect."
-        );
+        setLive(connected ? "on" : "off", connected ? `Live with ${otherName}.` : offline);
       },
 
-      // Pre-fill an empty box (for example with the patient's check-in topics).
+      // Pre-fill an empty box (for example with the topics the patient or caregiver added).
       seed(field, value) {
         if (data[field] && !data[field].v.trim() && value) {
           data[field].v = value;
@@ -420,4 +501,91 @@ BW.collab = (() => {
   }
 
   return { mount, FIELDS };
+})();
+
+/* =========================================================
+   Private chat between the provider and the caregiver.
+   These messages go only to the provider and the caregiver.
+   The patient never receives them, and nothing is saved.
+   ========================================================= */
+BW.privateChat = (() => {
+  function mount(container, { note, placeholder, selfLabel, otherLabel, onSend }) {
+    container.replaceChildren();
+
+    const make = (tag, className, text) => {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text !== undefined) node.textContent = text;
+      return node;
+    };
+
+    const banner = make("p", "private-banner");
+    const lock = make("i", "fa-solid fa-lock");
+    lock.setAttribute("aria-hidden", "true");
+    banner.append(lock, make("span", "", ` ${note}`));
+
+    const thread = make("div", "private-thread");
+    thread.setAttribute("role", "log");
+    thread.setAttribute("aria-live", "polite");
+    thread.setAttribute("aria-label", "Private messages");
+
+    const empty = make("p", "helper-text private-empty", "No private messages yet.");
+    thread.append(empty);
+
+    const form = make("form", "private-form");
+    const label = make("label", "", "Your private message");
+    const input = make("textarea");
+    input.rows = 3;
+    input.id = `private-input-${Math.random().toString(36).slice(2, 7)}`;
+    input.placeholder = placeholder;
+    label.htmlFor = input.id;
+
+    const button = make("button", "button button-primary", "Send privately");
+    button.type = "submit";
+
+    form.append(label, input, button);
+    container.append(banner, thread, form);
+
+    const sentTime = at => new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+
+    function add(text, mine, at = Date.now()) {
+      empty.hidden = true;
+      const bubble = make("div", `private-msg${mine ? " mine" : ""}`);
+      bubble.append(make("small", "", `${mine ? selfLabel : otherLabel} · ${sentTime(at)}`), make("span", "", text));
+      thread.append(bubble);
+      thread.scrollTop = thread.scrollHeight;
+    }
+
+    function clear() {
+      thread.querySelectorAll(".private-msg").forEach(node => node.remove());
+      empty.hidden = false;
+      input.value = "";
+    }
+
+    form.addEventListener("submit", event => {
+      event.preventDefault();
+      const text = input.value.trim();
+      if (!text) return;
+      const delivered = onSend(text);
+      if (delivered === false) {
+        add("Not sent. The other person is not connected right now.", true);
+        return;
+      }
+      add(text, true);
+      input.value = "";
+      input.focus();
+    });
+
+    // Enter sends; Shift+Enter makes a new line.
+    input.addEventListener("keydown", event => {
+      if (event.key === "Enter" && !event.shiftKey) {
+        event.preventDefault();
+        form.requestSubmit();
+      }
+    });
+
+    return { add, clear };
+  }
+
+  return { mount };
 })();
