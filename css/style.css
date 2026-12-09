@@ -2107,7 +2107,7 @@ input[aria-invalid="true"] { border: 2px solid #c83f50; }
 @media (max-width: 760px) { .mh-grid { grid-template-columns: 1fr; } }
 
 /* =========================================================
-   Call: small tile for a third person, private chat
+   Call: small tile for a third person
    ========================================================= */
 .extra-tile {
   position: absolute;
@@ -2166,60 +2166,7 @@ input[aria-invalid="true"] { border: 2px solid #c83f50; }
 @media (max-width: 650px) { .extra-tile { width: 130px; height: 90px; } }
 
 .call-tool { position: relative; }
-.tool-badge {
-  position: absolute;
-  top: 4px;
-  right: 6px;
-  display: grid !important;
-  place-items: center;
-  min-width: 22px;
-  height: 22px;
-  padding: 0 6px;
-  border-radius: 999px;
-  background: #c83f50;
-  color: #fff;
-  font-size: 0.8rem !important;
-  font-weight: 700;
-}
-.tool-badge[hidden] { display: none !important; }
 
-.private-banner {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  margin: 0;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: var(--pink-light);
-  color: var(--plum-dark);
-  font-weight: 700;
-  font-size: 0.95rem;
-}
-.private-thread {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-height: 120px;
-  max-height: 220px;
-  overflow-y: auto;
-  padding: 10px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: #faf8fb;
-}
-.private-msg {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  max-width: 88%;
-  padding: 8px 12px;
-  border-radius: 12px;
-  background: #e9eaf2;
-  overflow-wrap: anywhere;
-}
-.private-msg.mine { align-self: flex-end; background: var(--pink-light); }
-.private-msg small { color: var(--muted); }
-.private-form { display: flex; flex-direction: column; gap: 8px; }
 
 /* Caregiver page */
 .invite-card dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin: 16px 0; }
@@ -2228,3 +2175,63 @@ input[aria-invalid="true"] { border: 2px solid #c83f50; }
 .invite-card ul { padding-left: 1.2em; }
 .invite-card li { margin-bottom: 6px; }
 .caregiver-page .page-shell { padding-top: 2rem; }
+
+/* ---------- Yes / No answers: big icon, one word ---------- */
+.check-card.yn-card {
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  min-height: 150px;
+  text-align: center;
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+.check-card.yn-card .method-icon {
+  margin: 0;
+  font-size: 3rem;
+}
+.check-card.yn-card input { order: 3; width: 20px; height: 20px; margin-top: 4px; }
+.check-card.yn-yes .method-icon { color: var(--success); }
+.check-card.yn-no .method-icon { color: #8a6f85; }
+.check-card.yn-yes:has(input:checked) { border-color: var(--success); background: var(--success-light); }
+
+/* ---------- Match the account-creation survey ----------
+   Same question size, weight and spacing on the check-in and the dialogs. */
+#checkin legend,
+.dialog h2 {
+  margin: 0 0 0.75rem;
+  font-family: var(--font-heading);
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+#checkin .helper-text,
+.dialog .helper-text { font-size: 1rem; line-height: 1.5; }
+#checkin .choice-card strong { font-size: 1.5rem; }
+#checkin .form-field label,
+.dialog .form-field label { font-size: 1.1rem; font-weight: 600; }
+
+/* ---------- Profile icon in the header (top right) ---------- */
+.profile-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 4px 14px 4px 8px;
+  border: 1.5px solid #cbbdca;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--plum-dark);
+  font-weight: 700;
+  font-size: 1rem;
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+}
+.profile-icon i { font-size: 1.9rem; color: var(--plum); }
+.profile-icon:hover { background: var(--pink-light); }
+@media (max-width: 700px) {
+  .profile-icon { order: 2; margin-left: auto; }
+  .profile-icon-label { display: none; }
+  .profile-icon { padding: 4px 8px; }
+}
+
