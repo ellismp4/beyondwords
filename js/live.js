@@ -10,7 +10,6 @@
    The provider is the hub: the patient and the caregiver each
    connect to the provider, and the provider passes shared things
    (messages, the summary, drawings) on to the other person.
-   Private messages are never passed on.
    Depends on js/shared.js and the PeerJS script.
    ========================================================= */
 BW.live = (() => {
@@ -503,89 +502,3 @@ BW.collab = (() => {
   return { mount, FIELDS };
 })();
 
-/* =========================================================
-   Private chat between the provider and the caregiver.
-   These messages go only to the provider and the caregiver.
-   The patient never receives them, and nothing is saved.
-   ========================================================= */
-BW.privateChat = (() => {
-  function mount(container, { note, placeholder, selfLabel, otherLabel, onSend }) {
-    container.replaceChildren();
-
-    const make = (tag, className, text) => {
-      const node = document.createElement(tag);
-      if (className) node.className = className;
-      if (text !== undefined) node.textContent = text;
-      return node;
-    };
-
-    const banner = make("p", "private-banner");
-    const lock = make("i", "fa-solid fa-lock");
-    lock.setAttribute("aria-hidden", "true");
-    banner.append(lock, make("span", "", ` ${note}`));
-
-    const thread = make("div", "private-thread");
-    thread.setAttribute("role", "log");
-    thread.setAttribute("aria-live", "polite");
-    thread.setAttribute("aria-label", "Private messages");
-
-    const empty = make("p", "helper-text private-empty", "No private messages yet.");
-    thread.append(empty);
-
-    const form = make("form", "private-form");
-    const label = make("label", "", "Your private message");
-    const input = make("textarea");
-    input.rows = 3;
-    input.id = `private-input-${Math.random().toString(36).slice(2, 7)}`;
-    input.placeholder = placeholder;
-    label.htmlFor = input.id;
-
-    const button = make("button", "button button-primary", "Send privately");
-    button.type = "submit";
-
-    form.append(label, input, button);
-    container.append(banner, thread, form);
-
-    const sentTime = at => new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-
-    function add(text, mine, at = Date.now()) {
-      empty.hidden = true;
-      const bubble = make("div", `private-msg${mine ? " mine" : ""}`);
-      bubble.append(make("small", "", `${mine ? selfLabel : otherLabel} · ${sentTime(at)}`), make("span", "", text));
-      thread.append(bubble);
-      thread.scrollTop = thread.scrollHeight;
-    }
-
-    function clear() {
-      thread.querySelectorAll(".private-msg").forEach(node => node.remove());
-      empty.hidden = false;
-      input.value = "";
-    }
-
-    form.addEventListener("submit", event => {
-      event.preventDefault();
-      const text = input.value.trim();
-      if (!text) return;
-      const delivered = onSend(text);
-      if (delivered === false) {
-        add("Not sent. The other person is not connected right now.", true);
-        return;
-      }
-      add(text, true);
-      input.value = "";
-      input.focus();
-    });
-
-    // Enter sends; Shift+Enter makes a new line.
-    input.addEventListener("keydown", event => {
-      if (event.key === "Enter" && !event.shiftKey) {
-        event.preventDefault();
-        form.requestSubmit();
-      }
-    });
-
-    return { add, clear };
-  }
-
-  return { mount };
-})();
