@@ -251,7 +251,7 @@ if (resetButton) {
 
     if (index === 2) {
       const answer = valueFor("caregiverInvolvement");
-      if (!answer) return fail("Please choose Yes or No.");
+      if (!answer) return fail("Choose Yes or No.");
       if (answer === "Yes") {
         if (!value("caregiverName")) return fail("Please type your caregiver's name.", "caregiverName");
         if (!BW.isValidEmail(value("caregiverEmail"))) return fail("Please type your caregiver's email, like name@example.com.", "caregiverEmail");
@@ -260,7 +260,7 @@ if (resetButton) {
 
     if (index === 3) {
       const answer = valueFor("wantsSummary");
-      if (!answer) return fail("Please choose Yes or No.");
+      if (!answer) return fail("Choose Yes or No.");
       if (answer === "Yes") {
         const mine = value("summaryEmailMe");
         const theirs = valueFor("caregiverInvolvement") === "Yes" ? value("summaryEmailCaregiver") : "";
@@ -450,7 +450,11 @@ if (resetButton) {
     showQuizPage(0);
   }
 
-  $("#editProfileButton")?.addEventListener("click", startEditing);
+  $("#editProfileButton")?.addEventListener("click", () => {
+    // The icon sits in the header on every page, so ignore it during a live visit.
+    if ($("#appointment") && !$("#appointment").hidden) return;
+    startEditing();
+  });
 
   cancelEditButton?.addEventListener("click", () => {
     stopEditing();
@@ -563,7 +567,6 @@ if (resetButton) {
     }
 
     details.append(el("h3", "", item.title || "Healthcare appointment"));
-    details.append(el("span", "visit-type", item.visitType));
 
     if (isPast) {
       details.append(detailLine("fa-calendar", `Completed ${formatDay(item.completedAt || item.date)}`));
@@ -580,7 +583,6 @@ if (resetButton) {
       details.append(preview);
     }
 
-    if (item.demo) details.append(el("span", "demo-label", "Demo appointment"));
     card.append(details);
 
     const actions = el("div", "appointment-actions");
@@ -588,23 +590,23 @@ if (resetButton) {
     if (isPast) {
       actions.append(actionButton("View summary", "button-primary", () => openSummary(rawItem)));
     } else {
-      const joinButton = actionButton("Join visit", "button-primary", () => beginVisit(rawItem));
-
-      actions.append(joinButton);
-
-      const more = el("div", "appointment-more");
-      more.append(
-        actionButton("Topics & notes", "button-small", () => openTopics(rawItem)),
-        actionButton("Invite caregiver", "button-small", () => openInvite(rawItem))
+      // Join visit, Topics & notes and Invite caregiver are the same size.
+      // Importance comes from colour and weight: filled plum for the main action.
+      actions.append(
+        actionButton("Join visit", "button-primary", () => beginVisit(rawItem)),
+        actionButton("Topics & notes", "button-secondary", () => openTopics(rawItem)),
+        actionButton("Invite caregiver", "button-secondary", () => openInvite(rawItem))
       );
+
       if (!compact) {
+        const more = el("div", "appointment-more");
         more.append(
           actionButton("Reschedule", "button-small", () => openReschedule(rawItem)),
           actionButton("Add to calendar", "button-small", () => downloadCalendarFile(item)),
           actionButton("Cancel visit", "button-small button-quiet", () => cancelVisit(rawItem))
         );
+        actions.append(more);
       }
-      actions.append(more);
     }
 
     card.append(actions);
@@ -620,8 +622,8 @@ const returning = Boolean(state.profileCompleted);
 
     const howItWorks = $("#howItWorks");
     if (howItWorks) howItWorks.hidden = returning;
-    const health = $("#health");
-    if (health) halth.hidden = returning;
+    const mentalHealth = $("#mentalHealth");
+    if (mentalHealth) mentalHealth.hidden = returning;
 
     if (firstVisit) firstVisit.hidden = returning;
 
@@ -1353,7 +1355,7 @@ const returning = Boolean(state.profileCompleted);
       "summarySendStatus",
       to.length
         ? `Demonstration: a copy would be emailed to ${to.join(" and ")}. Nothing was actually sent.`
-        : "No email is saved for your summary. Press Edit my profile on the home page to add one.",
+        : "No email is saved for your summary. Use the profile icon at the top right to add one.",
       ""
     );
   });
