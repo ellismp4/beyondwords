@@ -198,7 +198,7 @@
     }
 
     if (saved.extraNotes) {
-      tips.push(`Caregiver: ${saved.extraNotes}. They can join on their own device and send you a private message.`);
+      tips.push(`Caregiver: ${saved.extraNotes}. They can join on their own device.`);
     }
 
     if (completed) tips.push("Check understanding respectfully.");
@@ -890,37 +890,12 @@ function renderCompleted() {
     });
   }
 
-  /* ---------- Caregiver: joining and private chat ---------- */
+  /* ---------- Caregiver: joining ---------- */
 
-  const caregiverTool = $("#caregiverTool");
-  const caregiverBadge = $("#caregiverBadge");
   const caregiverPill = $("#callCaregiverPill");
-  const caregiverPanel = $("#caregiverPanel");
-  let unreadPrivate = 0;
-
-  // Only the provider and the caregiver ever see these. Nothing is saved.
-  const privateChat = BW.privateChat.mount(caregiverPanel, {
-    note: "Only you and the caregiver can see these messages. The patient cannot.",
-    placeholder: "Write a private message to the caregiver...",
-    selfLabel: "You",
-    otherLabel: "Caregiver",
-    onSend: text => live.send({ type: "private", text }, "caregiver")
-  });
-
-  function setUnread(count) {
-    unreadPrivate = count;
-    if (caregiverBadge) {
-      caregiverBadge.textContent = String(count);
-      caregiverBadge.hidden = !count;
-      caregiverBadge.setAttribute("aria-label", `${count} unread private messages`);
-    }
-  }
-
-  caregiverTool?.addEventListener("click", () => setUnread(0));
 
   function paintCaregiver() {
     if (caregiverPill) caregiverPill.hidden = !caregiverHere;
-    if (caregiverTool) caregiverTool.hidden = !caregiverHere;
     setText("callCaregiverText", `${caregiverLabel()} joined`, "");
   }
 
@@ -936,7 +911,6 @@ function renderCompleted() {
     if (!caregiverHere) return;
     caregiverHere = false;
     remoteViews.hide("caregiver");
-    if (caregiverPanel && !caregiverPanel.hidden) panels.close();
     paintCaregiver();
     if (!callScreen.hidden) toast(`${caregiverLabel()} left the call.`);
   }
@@ -945,8 +919,6 @@ function renderCompleted() {
     caregiverHere = false;
     caregiverName = "";
     paintCaregiver();
-    privateChat.clear();
-    setUnread(0);
   }
 
   function startLive() {
@@ -1064,15 +1036,6 @@ function renderCompleted() {
         showMessage(callMessage, `${who}: ${message.text}`);
         break;
       }
-
-      case "private":
-        if (message.from !== "caregiver" || typeof message.text !== "string") break;
-        privateChat.add(message.text, false);
-        if (caregiverPanel.hidden) {
-          setUnread(unreadPrivate + 1);
-          toast(`Private message from ${caregiverLabel()}. Open "Caregiver chat".`);
-        }
-        break;
 
       case "gesture":
         if (message.item) showGesture(callMessage, message.item);
