@@ -25,6 +25,12 @@
       <button type="button" class="nav-link" data-nav="visits" data-returning-only hidden>My visits</button>
       <button type="button" class="nav-link" data-nav-current="troubleshoot" data-open-troubleshoot>Troubleshooting</button>
     </nav>
+
+    <!-- Profile icon, top right: edit communication tools, caregiver and summary email -->
+    <button type="button" class="profile-icon" id="editProfileButton" aria-label="Edit my profile" title="Edit my profile" data-returning-only hidden>
+      <i class="fa-solid fa-circle-user" aria-hidden="true"></i>
+      <span class="profile-icon-label">Profile</span>
+    </button>
   </header>
 
   <main id="main" class="page-shell">
@@ -38,7 +44,7 @@
     <p class="eyebrow">VIDEO VISITS FOR PEOPLE WITH APHASIA</p>
     <h1>Talk with your provider in the way that works for you.</h1>
     <p class="lead">
-BeyondWords adds simple tools to your video visit: pictures to tap, drawing, typing, and a voice that reads your words aloud.
+      BeyondWords adds simple tools to your video visit: pictures to tap, drawing, typing, and a voice that reads your words aloud.
     </p>
     <div class="button-row">
       <button type="button" class="button button-primary" id="setupProfileButton">
@@ -52,17 +58,9 @@ BeyondWords adds simple tools to your video visit: pictures to tap, drawing, typ
     <p class="eyebrow">YOUR HEALTH VISITS, YOUR WAY</p>
     <h1>Talk with your provider in the way that works for you.</h1>
     <p class="lead">
-      Review your appointments, add topics for your next visit, invite your
-      caregiver, revisit past summaries, or update your communication tools.
+Review your appointments, add topics for your next visit, invite your caregiver, revisit past summaries, or update your communication tools.
     </p>
 
-    <p class="hero-profile">
-      <span>Have your communication needs changed?</span>
-      <button type="button" class="pill-link" id="editProfileButton">
-        Edit my profile
-        <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
-      </button>
-    </p>
   </div>
 
   <div class="hero-art">
@@ -227,15 +225,15 @@ BeyondWords adds simple tools to your video visit: pictures to tap, drawing, typ
           <fieldset>
             <legend class="visually-hidden">Caregiver</legend>
             <div class="choice-grid two">
-              <label class="check-card">
+              <label class="check-card yn-card yn-yes">
                 <input type="radio" name="caregiverInvolvement" value="Yes">
-                <i class="fa-solid fa-user-group method-icon" aria-hidden="true"></i>
+                <i class="fa-solid fa-circle-check method-icon" aria-hidden="true"></i>
                 <span>Yes</span>
               </label>
 
-              <label class="check-card">
+              <label class="check-card yn-card yn-no">
                 <input type="radio" name="caregiverInvolvement" value="No">
-                <i class="fa-solid fa-user method-icon" aria-hidden="true"></i>
+                <i class="fa-solid fa-circle-xmark method-icon" aria-hidden="true"></i>
                 <span>No</span>
               </label>
             </div>
@@ -267,14 +265,16 @@ BeyondWords adds simple tools to your video visit: pictures to tap, drawing, typ
             <legend class="visually-hidden">Would you like a summary?</legend>
 
             <div class="choice-grid two">
-              <label class="check-card">
+              <label class="check-card yn-card yn-yes">
                 <input type="radio" name="wantsSummary" value="Yes">
-                <span>Yes, please</span>
+                <i class="fa-solid fa-circle-check method-icon" aria-hidden="true"></i>
+                <span>Yes</span>
               </label>
 
-              <label class="check-card">
+              <label class="check-card yn-card yn-no">
                 <input type="radio" name="wantsSummary" value="No">
-                <span>No, thank you</span>
+                <i class="fa-solid fa-circle-xmark method-icon" aria-hidden="true"></i>
+                <span>No</span>
               </label>
             </div>
           </fieldset>
@@ -507,7 +507,7 @@ BeyondWords adds simple tools to your video visit: pictures to tap, drawing, typ
         <h2 id="inviteTitle">Invite your caregiver</h2>
         <p class="helper-text">
           Your caregiver gets a link to join this visit on their own device. They can see and hear
-          everyone, help write the summary, take notes, and send your provider a private message.
+          everyone, help write the summary, and take notes.
         </p>
         <div class="form-field">
           <label for="inviteName">Caregiver's name</label>
