@@ -291,7 +291,7 @@ window.BW = (() => {
   /* ---------- Visit details, dates and calendar file ---------- */
 
   const VISIT_DEFAULTS = {
-    visitType: "Follow-up Appointent",
+    visitType: "Follow-up Appointment",
     provider: "Dr. Taylor Morgan",
     durationMin: 30
   };
@@ -956,7 +956,7 @@ window.BW = (() => {
       `When: ${when}`,
       `Join here: ${link}`,
       "",
-      "You can see and hear everyone, help write the visit summary, take your own notes, and send the provider a private message the patient will not see.",
+      "You can see and hear everyone, help write the visit summary, and take your own notes.",
       "",
       "Sent with BeyondWords (demonstration)."
     ].join("\n");
